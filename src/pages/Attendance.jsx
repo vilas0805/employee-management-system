@@ -11,16 +11,29 @@ import {
 import { getToday } from "../utils/validators";
 import { useAuth } from "../context/AuthContext";
 
-const nowTime = () => new Date().toTimeString().slice(0, 5);
+// Complete date and time for Supabase timestamp columns
+const nowDateTime = () => new Date().toISOString();
 
-const toMinutes = (t) => {
-  const [h, m] = t.split(":").map(Number);
-  return h * 60 + m;
+// Convert saved timestamp into readable local time
+const formatTime = (value) => {
+  if (!value) return "-";
+
+  return new Date(value).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
 };
 
+// Calculate hours between two timestamps
 const workedHours = (inTime, outTime) => {
-  if (!outTime) return "-";
-  const diff = Math.max(0, toMinutes(outTime) - toMinutes(inTime));
+  if (!inTime || !outTime) return "-";
+
+  const start = new Date(inTime).getTime();
+  const end = new Date(outTime).getTime();
+
+  const diff = Math.max(0, Math.floor((end - start) / 60000));
+
   return `${Math.floor(diff / 60)}h ${diff % 60}m`;
 };
 
@@ -42,6 +55,8 @@ export default function Attendance() {
   const today = getToday();
 
   const loadData = async (showLoader = true) => {
+    if (!admin?.id) return;
+
     try {
       if (showLoader) setLoading(true);
       setError("");
@@ -57,7 +72,7 @@ export default function Attendance() {
       setEmployees(empRes.data || []);
       setRecords(attRes.data || []);
     } catch (err) {
-      console.error(err);
+      console.error("Attendance loading error:", err);
       setError("Could not load employee or attendance data.");
     } finally {
       setLoading(false);
@@ -65,8 +80,10 @@ export default function Attendance() {
   };
 
   useEffect(() => {
-    loadData();
-  }, []);
+    if (admin?.id) {
+      loadData();
+    }
+  }, [admin?.id]);
 
   const activeEmployees = employees.filter(
     (e) => e.status === "active"
@@ -77,9 +94,12 @@ export default function Attendance() {
   );
 
   const getTodayRecord = (empId) =>
-    todayRecords.find((r) => r.employee_id === empId);
+    todayRecords.find(
+      (r) => String(r.employee_id) === String(empId)
+    );
 
   const checkedInCount = todayRecords.length;
+
   const checkedOutCount = todayRecords.filter(
     (r) => r.check_out
   ).length;
@@ -109,16 +129,16 @@ export default function Attendance() {
       const result = await apiCheckIn(admin.id, {
         employee_id: emp.id,
         attendance_date: today,
-        check_in: nowTime(),
+        check_in: nowDateTime(),
         check_out: null,
       });
 
       if (result.error) throw result.error;
 
-      toast.success(`${emp.name} checked in`);
+      toast.success(`${emp.name} checked in successfully`);
       await loadData(false);
     } catch (err) {
-      console.error(err);
+      console.error("Check-in error:", err);
       toast.error("Could not check in. Please try again.");
     } finally {
       setBusyId(null);
@@ -131,16 +151,18 @@ export default function Attendance() {
 
       const result = await apiCheckOut(
         record.id,
-        { check_out: nowTime() },
+        {
+          check_out: nowDateTime(),
+        },
         admin.id
       );
 
       if (result.error) throw result.error;
 
-      toast.success(`${emp.name} checked out`);
+      toast.success(`${emp.name} checked out successfully`);
       await loadData(false);
     } catch (err) {
-      console.error(err);
+      console.error("Check-out error:", err);
       toast.error("Could not check out. Please try again.");
     } finally {
       setBusyId(null);
@@ -148,7 +170,9 @@ export default function Attendance() {
   };
 
   const getEmployeeName = (empId) =>
-    employees.find((e) => e.id === empId)?.name ?? "Deleted employee";
+    employees.find(
+      (e) => String(e.id) === String(empId)
+    )?.name ?? "Deleted employee";
 
   const filteredRecords = useMemo(() => {
     return records
@@ -163,17 +187,18 @@ export default function Attendance() {
         return matchesDate && matchesEmployee;
       })
       .sort((a, b) =>
-        a.attendance_date === b.attendance_date
-          ? b.check_in.localeCompare(a.check_in)
-          : b.attendance_date.localeCompare(a.attendance_date)
+        new Date(b.check_in).getTime() -
+        new Date(a.check_in).getTime()
       );
   }, [records, dateFilter, employeeFilter]);
 
   const hasFilters = dateFilter || employeeFilter;
 
-  if (loading) return <p className="text-slate-500">Loading...</p>;
+  if (loading) {
+    return <p className="text-slate-500">Loading...</p>;
+  }
 
-  if (error)
+  if (error) {
     return (
       <div className="rounded-lg bg-red-50 p-4 text-sm text-red-600">
         <p>{error}</p>
@@ -185,6 +210,7 @@ export default function Attendance() {
         </button>
       </div>
     );
+  }
 
   return (
     <div>
@@ -255,11 +281,11 @@ export default function Attendance() {
                       </td>
 
                       <td className="px-4 py-3">
-                        {rec?.check_in ?? "-"}
+                        {formatTime(rec?.check_in)}
                       </td>
 
                       <td className="px-4 py-3">
-                        {rec?.check_out ?? "-"}
+                        {formatTime(rec?.check_out)}
                       </td>
 
                       <td className="whitespace-nowrap px-4 py-3 text-right">
@@ -367,10 +393,12 @@ export default function Attendance() {
                       {getEmployeeName(r.employee_id)}
                     </td>
 
-                    <td className="px-4 py-3">{r.check_in}</td>
+                    <td className="px-4 py-3">
+                      {formatTime(r.check_in)}
+                    </td>
 
                     <td className="px-4 py-3">
-                      {r.check_out ?? "-"}
+                      {formatTime(r.check_out)}
                     </td>
 
                     <td className="px-4 py-3">
