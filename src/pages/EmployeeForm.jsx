@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -47,52 +48,91 @@ export default function EmployeeForm() {
       try {
         setLoading(true);
         setLoadError("");
+
+        if (!admin?.id) {
+          throw new Error("Admin session not found.");
+        }
+
         const [depRes, empRes] = await Promise.all([
           getDepartments(admin.id),
           getEmployees(admin.id),
         ]);
-        setDepartments(depRes.data);
-        setEmployees(empRes.data);
+
+        if (depRes.error) throw depRes.error;
+        if (empRes.error) throw empRes.error;
+
+        setDepartments(depRes.data || []);
+        setEmployees(empRes.data || []);
 
         if (isEdit) {
           const res = await getEmployeeById(id, admin.id);
+
+          if (res.error) {
+            if (res.error.code === "PGRST116") {
+              setLoadError("This employee was not found.");
+              return;
+            }
+            throw res.error;
+          }
+
           const e = res.data;
+
           setForm({
-            name: e.name,
-            email: e.email,
-            mobile: e.mobile,
-            empCode: e.empCode,
-            departmentId: String(e.departmentId),
-            designation: e.designation,
-            joiningDate: e.joiningDate,
-            salary: String(e.salary),
-            address: e.address,
-            status: e.status,
+            name: e.name || "",
+            email: e.email || "",
+            mobile: e.mobile || "",
+            empCode: e.employee_id || "",
+            departmentId: String(e.department_id || ""),
+            designation: e.designation || "",
+            joiningDate: e.joining_date || "",
+            salary: String(e.salary ?? ""),
+            address: e.address || "",
+            status: e.status || "active",
           });
         }
       } catch (err) {
-        if (err.response?.status === 404) {
-          setLoadError("This employee was not found.");
-        } else {
-          setLoadError("Could not load data. Is `npm run server` running?");
-        }
+        console.error("Employee form loading error:", err);
+        setLoadError(
+          err.message || "Could not load employee data. Please try again."
+        );
       } finally {
         setLoading(false);
       }
     };
+
     load();
-  }, [id, isEdit, admin.id]);
+  }, [id, isEdit, admin?.id]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setForm({ ...form, [name]: value });
-    setErrors({ ...errors, [name]: "" });
+
+    setForm((prev) => ({
+      ...prev,
+      [name]: value,
+    }));
+
+    setErrors((prev) => ({
+      ...prev,
+      [name]: "",
+    }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const newErrors = validateEmployee(form, employees, isEdit ? id : null);
+
+    if (!admin?.id) {
+      toast.error("Please login again.");
+      return;
+    }
+
+    const newErrors = validateEmployee(
+      form,
+      employees,
+      isEdit ? id : null
+    );
+
     setErrors(newErrors);
+
     if (Object.keys(newErrors).length > 0) {
       toast.error("Please fix the fields marked in red");
       return;
@@ -102,10 +142,10 @@ export default function EmployeeForm() {
       name: form.name.trim(),
       email: form.email.trim(),
       mobile: form.mobile.trim(),
-      empCode: form.empCode.trim().toUpperCase(),
-      departmentId: Number(form.departmentId),
+      employee_id: form.empCode.trim().toUpperCase(),
+      department_id: Number(form.departmentId),
       designation: form.designation.trim(),
-      joiningDate: form.joiningDate,
+      joining_date: form.joiningDate,
       salary: Number(form.salary),
       address: form.address.trim(),
       status: form.status,
@@ -113,32 +153,49 @@ export default function EmployeeForm() {
 
     try {
       setSaving(true);
+
+      let result;
+
       if (isEdit) {
-        await updateEmployee(admin.id, id, payload);
-        toast.success("Employee updated");
+        result = await updateEmployee(admin.id, id, payload);
       } else {
-        await addEmployee(admin.id, payload);
-        toast.success("Employee added");
+        result = await addEmployee(admin.id, payload);
       }
+
+      if (result.error) {
+        throw result.error;
+      }
+
+      toast.success(
+        isEdit ? "Employee updated successfully" : "Employee added successfully"
+      );
+
       navigate("/employees");
-    } catch {
-      toast.error("Could not save. Please try again.");
+    } catch (err) {
+      console.error("Employee save error:", err);
+      toast.error(err.message || "Could not save. Please try again.");
     } finally {
       setSaving(false);
     }
   };
 
-  if (loading) return <p className="text-slate-500">Loading...</p>;
+  if (loading) {
+    return <p className="text-slate-500">Loading...</p>;
+  }
 
-  if (loadError)
+  if (loadError) {
     return (
       <div className="rounded-lg bg-red-50 p-4 text-sm text-red-600">
         <p>{loadError}</p>
-        <Link to="/employees" className="mt-2 inline-block font-medium underline">
+        <Link
+          to="/employees"
+          className="mt-2 inline-block font-medium underline"
+        >
           Back to the employee list
         </Link>
       </div>
     );
+  }
 
   return (
     <div>
@@ -214,7 +271,6 @@ export default function EmployeeForm() {
         <FormField label="Department" error={errors.departmentId}>
           <select
             name="departmentId"
-            autoComplete="off"
             value={form.departmentId}
             onChange={handleChange}
             className={inputClass}
@@ -244,7 +300,6 @@ export default function EmployeeForm() {
           <input
             type="date"
             name="joiningDate"
-            autoComplete="off"
             value={form.joiningDate}
             onChange={handleChange}
             max={getToday()}
@@ -256,7 +311,6 @@ export default function EmployeeForm() {
           <input
             type="number"
             name="salary"
-            autoComplete="off"
             value={form.salary}
             onChange={handleChange}
             placeholder="e.g. 45000"
@@ -267,7 +321,6 @@ export default function EmployeeForm() {
         <FormField label="Status" error={errors.status}>
           <select
             name="status"
-            autoComplete="off"
             value={form.status}
             onChange={handleChange}
             className={inputClass}
@@ -277,10 +330,13 @@ export default function EmployeeForm() {
           </select>
         </FormField>
 
-        <FormField label="Address" error={errors.address} className="md:col-span-2">
+        <FormField
+          label="Address"
+          error={errors.address}
+          className="md:col-span-2"
+        >
           <textarea
             name="address"
-            autoComplete="off"
             value={form.address}
             onChange={handleChange}
             rows={3}
@@ -296,9 +352,10 @@ export default function EmployeeForm() {
           >
             Cancel
           </Link>
+
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || departments.length === 0}
             className="rounded-lg bg-blue-600 px-5 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60"
           >
             {saving ? "Saving..." : isEdit ? "Update" : "Save"}

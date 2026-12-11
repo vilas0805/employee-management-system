@@ -1,3 +1,4 @@
+
 import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { getEmployees } from "../api/employeeApi";
@@ -44,14 +45,20 @@ export default function Attendance() {
     try {
       if (showLoader) setLoading(true);
       setError("");
+
       const [empRes, attRes] = await Promise.all([
         getEmployees(admin.id),
         getAttendance(admin.id),
       ]);
-      setEmployees(empRes.data);
-      setRecords(attRes.data);
-    } catch {
-      setError("Could not load data. Is `npm run server` running?");
+
+      if (empRes.error) throw empRes.error;
+      if (attRes.error) throw attRes.error;
+
+      setEmployees(empRes.data || []);
+      setRecords(attRes.data || []);
+    } catch (err) {
+      console.error(err);
+      setError("Could not load employee or attendance data.");
     } finally {
       setLoading(false);
     }
@@ -61,33 +68,57 @@ export default function Attendance() {
     loadData();
   }, []);
 
-  const activeEmployees = employees.filter((e) => e.status === "active");
-  const todayRecords = records.filter((r) => r.date === today);
+  const activeEmployees = employees.filter(
+    (e) => e.status === "active"
+  );
+
+  const todayRecords = records.filter(
+    (r) => r.attendance_date === today
+  );
+
   const getTodayRecord = (empId) =>
-    todayRecords.find((r) => r.employeeId === empId);
+    todayRecords.find((r) => r.employee_id === empId);
 
   const checkedInCount = todayRecords.length;
-  const checkedOutCount = todayRecords.filter((r) => r.checkOut).length;
-  const notYetCount = activeEmployees.filter((e) => !getTodayRecord(e.id)).length;
+  const checkedOutCount = todayRecords.filter(
+    (r) => r.check_out
+  ).length;
+
+  const notYetCount = activeEmployees.filter(
+    (e) => !getTodayRecord(e.id)
+  ).length;
 
   const handleCheckIn = async (emp) => {
     try {
       setBusyId(emp.id);
-      const res = await getAttendanceByEmployeeAndDate(emp.id, today);
-      if (res.data.length > 0) {
+
+      const res = await getAttendanceByEmployeeAndDate(
+        emp.id,
+        today,
+        admin.id
+      );
+
+      if (res.error) throw res.error;
+
+      if (res.data) {
         toast.error(`${emp.name} has already checked in today`);
         await loadData(false);
         return;
       }
-      await apiCheckIn(admin.id, {
-        employeeId: emp.id,
-        date: today,
-        checkIn: nowTime(),
-        checkOut: null,
+
+      const result = await apiCheckIn(admin.id, {
+        employee_id: emp.id,
+        attendance_date: today,
+        check_in: nowTime(),
+        check_out: null,
       });
+
+      if (result.error) throw result.error;
+
       toast.success(`${emp.name} checked in`);
       await loadData(false);
-    } catch {
+    } catch (err) {
+      console.error(err);
       toast.error("Could not check in. Please try again.");
     } finally {
       setBusyId(null);
@@ -97,10 +128,19 @@ export default function Attendance() {
   const handleCheckOut = async (emp, record) => {
     try {
       setBusyId(emp.id);
-      await apiCheckOut(record.id, { checkOut: nowTime() });
+
+      const result = await apiCheckOut(
+        record.id,
+        { check_out: nowTime() },
+        admin.id
+      );
+
+      if (result.error) throw result.error;
+
       toast.success(`${emp.name} checked out`);
       await loadData(false);
-    } catch {
+    } catch (err) {
+      console.error(err);
       toast.error("Could not check out. Please try again.");
     } finally {
       setBusyId(null);
@@ -113,15 +153,19 @@ export default function Attendance() {
   const filteredRecords = useMemo(() => {
     return records
       .filter((r) => {
-        const matchesDate = dateFilter === "" || r.date === dateFilter;
+        const matchesDate =
+          dateFilter === "" || r.attendance_date === dateFilter;
+
         const matchesEmployee =
-          employeeFilter === "" || String(r.employeeId) === employeeFilter;
+          employeeFilter === "" ||
+          String(r.employee_id) === employeeFilter;
+
         return matchesDate && matchesEmployee;
       })
       .sort((a, b) =>
-        a.date === b.date
-          ? b.checkIn.localeCompare(a.checkIn)
-          : b.date.localeCompare(a.date)
+        a.attendance_date === b.attendance_date
+          ? b.check_in.localeCompare(a.check_in)
+          : b.attendance_date.localeCompare(a.attendance_date)
       );
   }, [records, dateFilter, employeeFilter]);
 
@@ -133,7 +177,10 @@ export default function Attendance() {
     return (
       <div className="rounded-lg bg-red-50 p-4 text-sm text-red-600">
         <p>{error}</p>
-        <button onClick={() => loadData()} className="mt-2 font-medium underline">
+        <button
+          onClick={() => loadData()}
+          className="mt-2 font-medium underline"
+        >
           Try again
         </button>
       </div>
@@ -141,16 +188,19 @@ export default function Attendance() {
 
   return (
     <div>
-      <h2 className="mb-4 text-2xl font-bold text-slate-800">Attendance</h2>
+      <h2 className="mb-4 text-2xl font-bold text-slate-800">
+        Attendance
+      </h2>
 
       <div className="mb-8">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-lg font-semibold text-slate-700">
             Today's Attendance ({today})
           </h3>
+
           <p className="text-sm text-slate-500">
-            Checked in: {checkedInCount} | Checked out: {checkedOutCount} | Not
-            in yet: {notYetCount}
+            Checked in: {checkedInCount} | Checked out: {checkedOutCount} |
+            Not in yet: {notYetCount}
           </p>
         </div>
 
@@ -171,6 +221,7 @@ export default function Attendance() {
                   <th className="px-4 py-3 text-right">Action</th>
                 </tr>
               </thead>
+
               <tbody>
                 {activeEmployees.map((emp) => {
                   const rec = getTodayRecord(emp.id);
@@ -178,20 +229,23 @@ export default function Attendance() {
 
                   let statusText = "Not in";
                   let statusClass = "bg-slate-100 text-slate-600";
-                  if (rec && !rec.checkOut) {
+
+                  if (rec && !rec.check_out) {
                     statusText = "Working";
                     statusClass = "bg-green-100 text-green-700";
-                  } else if (rec && rec.checkOut) {
+                  } else if (rec && rec.check_out) {
                     statusText = "Left";
                     statusClass = "bg-blue-100 text-blue-700";
                   }
 
                   return (
                     <tr key={emp.id} className="border-t">
-                      <td className="px-4 py-3">{emp.empCode}</td>
+                      <td className="px-4 py-3">{emp.employee_id}</td>
+
                       <td className="px-4 py-3 font-medium text-slate-800">
                         {emp.name}
                       </td>
+
                       <td className="px-4 py-3">
                         <span
                           className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusClass}`}
@@ -199,8 +253,15 @@ export default function Attendance() {
                           {statusText}
                         </span>
                       </td>
-                      <td className="px-4 py-3">{rec?.checkIn ?? "-"}</td>
-                      <td className="px-4 py-3">{rec?.checkOut ?? "-"}</td>
+
+                      <td className="px-4 py-3">
+                        {rec?.check_in ?? "-"}
+                      </td>
+
+                      <td className="px-4 py-3">
+                        {rec?.check_out ?? "-"}
+                      </td>
+
                       <td className="whitespace-nowrap px-4 py-3 text-right">
                         {!rec && (
                           <button
@@ -211,7 +272,8 @@ export default function Attendance() {
                             {busy ? "Please wait..." : "Check-in"}
                           </button>
                         )}
-                        {rec && !rec.checkOut && (
+
+                        {rec && !rec.check_out && (
                           <button
                             onClick={() => handleCheckOut(emp, rec)}
                             disabled={busy}
@@ -220,8 +282,11 @@ export default function Attendance() {
                             {busy ? "Please wait..." : "Check-out"}
                           </button>
                         )}
-                        {rec && rec.checkOut && (
-                          <span className="text-xs text-slate-400">Done</span>
+
+                        {rec && rec.check_out && (
+                          <span className="text-xs text-slate-400">
+                            Done
+                          </span>
                         )}
                       </td>
                     </tr>
@@ -292,17 +357,24 @@ export default function Attendance() {
                   <th className="px-4 py-3">Hours Worked</th>
                 </tr>
               </thead>
+
               <tbody>
                 {filteredRecords.map((r) => (
                   <tr key={r.id} className="border-t">
-                    <td className="px-4 py-3">{r.date}</td>
+                    <td className="px-4 py-3">{r.attendance_date}</td>
+
                     <td className="px-4 py-3 font-medium text-slate-800">
-                      {getEmployeeName(r.employeeId)}
+                      {getEmployeeName(r.employee_id)}
                     </td>
-                    <td className="px-4 py-3">{r.checkIn}</td>
-                    <td className="px-4 py-3">{r.checkOut ?? "-"}</td>
+
+                    <td className="px-4 py-3">{r.check_in}</td>
+
                     <td className="px-4 py-3">
-                      {workedHours(r.checkIn, r.checkOut)}
+                      {r.check_out ?? "-"}
+                    </td>
+
+                    <td className="px-4 py-3">
+                      {workedHours(r.check_in, r.check_out)}
                     </td>
                   </tr>
                 ))}

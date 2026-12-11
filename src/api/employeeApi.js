@@ -1,20 +1,40 @@
-import api from "./axios";
+
+import { supabase } from "../utils/supabase";
 
 export const getEmployees = (adminId) =>
-  api.get("/employees", { params: { adminId } });
+  supabase
+    .from("employees")
+    .select("*")
+    .eq("admin_id", adminId)
+    .order("id", { ascending: false });
 
-export const getEmployeeById = async (id, adminId) => {
-  const res = await api.get(`/employees/${id}`);
-  if (res.data.adminId !== adminId) {
-    const error = new Error("Not found");
-    error.response = { status: 404 };
-    throw error;
-  }
-  return res;
-};
+export const getEmployeeById = (id, adminId) =>
+  supabase
+    .from("employees")
+    .select("*")
+    .eq("id", id)
+    .eq("admin_id", adminId)
+    .single();
 
 export const addEmployee = (adminId, data) =>
-  api.post("/employees", { ...data, adminId });
+  supabase
+    .from("employees")
+    .insert({ ...data, admin_id: adminId })
+    .select()
+    .single();
+
 export const updateEmployee = (adminId, id, data) =>
-  api.put(`/employees/${id}`, { ...data, adminId });
-export const deleteEmployee = (id) => api.delete(`/employees/${id}`);
+  supabase
+    .from("employees")
+    .update(data)
+    .eq("id", id)
+    .eq("admin_id", adminId)
+    .select()
+    .single();
+
+export const deleteEmployee = (id, adminId) =>
+  supabase
+    .from("employees")
+    .delete()
+    .eq("id", id)
+    .eq("admin_id", adminId);

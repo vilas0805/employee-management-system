@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -14,14 +15,21 @@ export default function Layout() {
   const { admin, logout } = useAuth();
   const navigate = useNavigate();
 
-  const handleLogout = () => {
-    logout();
-    navigate("/login");
+  const handleLogout = async () => {
+    try {
+      await logout();
+      navigate("/login");
+    } catch (error) {
+      console.error("Logout failed:", error);
+      alert("Logout failed. Please try again.");
+    }
   };
 
   const linkClass = ({ isActive }) =>
     `block rounded-lg px-4 py-2 text-sm font-medium ${
-      isActive ? "bg-blue-600 text-white" : "text-slate-300 hover:bg-slate-700"
+      isActive
+        ? "bg-blue-600 text-white"
+        : "text-slate-300 hover:bg-slate-700"
     }`;
 
   return (
@@ -38,7 +46,10 @@ export default function Layout() {
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <h1 className="mb-6 text-xl font-bold text-white">EMS Admin</h1>
+        <h1 className="mb-6 text-xl font-bold text-white">
+          EMS Admin
+        </h1>
+
         <nav className="space-y-1">
           {links.map((l) => (
             <NavLink
@@ -62,9 +73,11 @@ export default function Layout() {
           >
             Menu
           </button>
+
           <p className="hidden text-sm text-slate-600 md:block">
             Welcome, {admin?.name || admin?.email}
           </p>
+
           <button
             onClick={handleLogout}
             className="rounded bg-red-500 px-4 py-1.5 text-sm font-medium text-white hover:bg-red-600"

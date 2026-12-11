@@ -1,10 +1,22 @@
-import api from "./axios";
 
-export const loginAdmin = (email, passwordHash) =>
-  api.get("/admins", { params: { email, passwordHash } });
+import { supabase } from "../utils/supabase";
 
-export const findAdminByEmail = (email) =>
-  api.get("/admins", { params: { email } });
+export const loginAdmin = (email, password) =>
+  supabase.auth.signInWithPassword({
+    email,
+    password,
+  });
 
-export const registerAdmin = (data) =>
-  api.post("/admins", { ...data, createdAt: new Date().toISOString() });
+export const registerAdmin = ({ name, email, password }) =>
+  supabase.auth.signUp({
+    email,
+    password,
+    options: {
+      data: {
+        name,
+      },
+    },
+  });
+
+export const logoutAdmin = () =>
+  supabase.auth.signOut();

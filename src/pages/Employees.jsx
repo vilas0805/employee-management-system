@@ -1,3 +1,4 @@
+
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -24,16 +25,27 @@ export default function Employees() {
 
   const loadData = async () => {
     try {
+      if (!admin?.id) {
+        setError("Please login again.");
+        return;
+      }
+
       setLoading(true);
       setError("");
+
       const [empRes, depRes] = await Promise.all([
         getEmployees(admin.id),
         getDepartments(admin.id),
       ]);
-      setEmployees(empRes.data);
-      setDepartments(depRes.data);
-    } catch {
-      setError("Could not load data. Is `npm run server` running?");
+
+      if (empRes.error) throw empRes.error;
+      if (depRes.error) throw depRes.error;
+
+      setEmployees(empRes.data || []);
+      setDepartments(depRes.data || []);
+    } catch (err) {
+      console.error("Employees loading error:", err);
+      setError(err.message || "Could not load employees. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -41,20 +53,24 @@ export default function Employees() {
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [admin?.id]);
 
   const getDepartmentName = (depId) =>
-    departments.find((d) => d.id === depId)?.name ?? "-";
+    departments.find((d) => String(d.id) === String(depId))?.name ?? "-";
 
   const filteredEmployees = useMemo(() => {
     const text = search.trim().toLowerCase();
+
     return employees.filter((emp) => {
-      const matchesName = emp.name.toLowerCase().includes(text);
+      const matchesName = (emp.name || "").toLowerCase().includes(text);
+
       const matchesDepartment =
         departmentFilter === "" ||
-        String(emp.departmentId) === departmentFilter;
+        String(emp.department_id) === departmentFilter;
+
       const matchesStatus =
         statusFilter === "" || emp.status === statusFilter;
+
       return matchesName && matchesDepartment && matchesStatus;
     });
   }, [employees, search, departmentFilter, statusFilter]);
@@ -68,14 +84,22 @@ export default function Employees() {
   };
 
   const confirmDelete = async () => {
+    if (!toDelete || !admin?.id) return;
+
     try {
       setDeleting(true);
-      await deleteEmployee(toDelete.id);
-      toast.success("Employee deleted");
+
+      const result = await deleteEmployee(toDelete.id, admin.id);
+
+      if (result.error) throw result.error;
+
+      toast.success("Employee deleted successfully");
       setToDelete(null);
-      loadData();
-    } catch {
-      toast.error("Could not delete the employee");
+
+      await loadData();
+    } catch (err) {
+      console.error("Employee delete error:", err);
+      toast.error(err.message || "Could not delete the employee");
     } finally {
       setDeleting(false);
     }
@@ -88,6 +112,7 @@ export default function Employees() {
     <div>
       <div className="mb-4 flex items-center justify-between">
         <h2 className="text-2xl font-bold text-slate-800">Employees</h2>
+
         <Link
           to="/employees/add"
           className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
@@ -131,6 +156,7 @@ export default function Employees() {
               className={filterClass}
             >
               <option value="">All Departments</option>
+
               {departments.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name}
@@ -179,20 +205,26 @@ export default function Employees() {
                     <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
+
                 <tbody>
                   {filteredEmployees.map((emp) => (
                     <tr key={emp.id} className="border-t">
-                      <td className="px-4 py-3">{emp.empCode}</td>
+                      <td className="px-4 py-3">{emp.employee_id}</td>
+
                       <td className="px-4 py-3 font-medium text-slate-800">
                         {emp.name}
                       </td>
+
                       <td className="px-4 py-3">
-                        {getDepartmentName(emp.departmentId)}
+                        {getDepartmentName(emp.department_id)}
                       </td>
+
                       <td className="px-4 py-3">{emp.designation}</td>
+
                       <td className="px-4 py-3">
                         <StatusBadge status={emp.status} />
                       </td>
+
                       <td className="whitespace-nowrap px-4 py-3 text-right">
                         <Link
                           to={`/employees/${emp.id}`}
@@ -200,12 +232,14 @@ export default function Employees() {
                         >
                           View
                         </Link>
+
                         <Link
                           to={`/employees/edit/${emp.id}`}
                           className="mr-2 rounded border border-blue-200 px-3 py-1 text-blue-600 hover:bg-blue-50"
                         >
                           Edit
                         </Link>
+
                         <button
                           onClick={() => setToDelete(emp)}
                           className="rounded border border-red-200 px-3 py-1 text-red-600 hover:bg-red-50"
@@ -225,7 +259,7 @@ export default function Employees() {
       {toDelete && (
         <ConfirmDialog
           title="Delete employee?"
-          message={`"${toDelete.name}" (${toDelete.empCode}) will be deleted permanently.`}
+          message={`"${toDelete.name}" (${toDelete.employee_id}) will be deleted permanently.`}
           loading={deleting}
           onConfirm={confirmDelete}
           onCancel={() => setToDelete(null)}

@@ -1,8 +1,8 @@
+
 import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
-import { findAdminByEmail, registerAdmin } from "../api/authApi";
-import { hashPassword } from "../utils/hash";
+import { registerAdmin } from "../api/authApi";
 import PasswordInput from "../components/PasswordInput";
 import { useAuth } from "../context/AuthContext";
 
@@ -12,12 +12,14 @@ const inputClass =
 export default function Register() {
   const { isAuthenticated, login } = useAuth();
   const navigate = useNavigate();
+
   const [form, setForm] = useState({
     name: "",
     email: "",
     password: "",
     confirmPassword: "",
   });
+
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
 
@@ -30,6 +32,7 @@ export default function Register() {
 
   const validate = () => {
     const newErrors = {};
+
     if (!form.name.trim()) newErrors.name = "Name is required";
     else if (form.name.trim().length < 3)
       newErrors.name = "Name must be at least 3 characters";
@@ -52,36 +55,43 @@ export default function Register() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
     const newErrors = validate();
     setErrors(newErrors);
+
     if (Object.keys(newErrors).length > 0) return;
 
     try {
       setLoading(true);
+
       const email = form.email.trim().toLowerCase();
 
-      const existing = await findAdminByEmail(email);
-      if (existing.data.length > 0) {
-        setErrors({ email: "An account with this email already exists" });
-        return;
-      }
-
-      const passwordHash = await hashPassword(email, form.password);
       const res = await registerAdmin({
         name: form.name.trim(),
         email,
-        passwordHash,
+        password: form.password,
       });
 
-      login(res.data);
-      toast.success("Account created. Welcome!");
-      navigate("/");
-    } catch (err) {
-      if (err.message === "NO_CRYPTO") {
-        toast.error("Please open this app on localhost or an https address");
-      } else {
-        toast.error("Cannot reach the server. Is `npm run server` running?");
+      if (res.error) {
+        toast.error(res.error.message);
+        return;
       }
+
+      if (res.data.session && res.data.user) {
+        login({
+          id: res.data.user.id,
+          name: res.data.user.user_metadata?.name || form.name.trim(),
+          email: res.data.user.email,
+        });
+
+        toast.success("Account created successfully!");
+        navigate("/");
+      } else {
+        toast.success("Account created! Please verify your email, then login.");
+        navigate("/login");
+      }
+    } catch (err) {
+      toast.error("Registration failed. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -97,6 +107,7 @@ export default function Register() {
         <h2 className="mb-1 text-2xl font-bold text-slate-800">
           Create Admin Account
         </h2>
+
         <p className="mb-6 text-sm text-slate-500">
           You will manage your own employees, departments and attendance.
         </p>
@@ -104,29 +115,33 @@ export default function Register() {
         <label className="mb-1 block text-sm font-medium text-slate-700">
           Full name
         </label>
+
         <input
           type="text"
           name="name"
-          autoComplete="off"
           value={form.name}
           onChange={handleChange}
           placeholder="e.g. Riya Sharma"
           className={inputClass}
         />
-        {errors.name && <p className="mt-1 text-xs text-red-500">{errors.name}</p>}
+
+        {errors.name && (
+          <p className="mt-1 text-xs text-red-500">{errors.name}</p>
+        )}
 
         <label className="mb-1 mt-4 block text-sm font-medium text-slate-700">
           Email
         </label>
+
         <input
           type="text"
           name="email"
-          autoComplete="off"
           value={form.email}
           onChange={handleChange}
           placeholder="you@example.com"
           className={inputClass}
         />
+
         {errors.email && (
           <p className="mt-1 text-xs text-red-500">{errors.email}</p>
         )}
@@ -134,12 +149,14 @@ export default function Register() {
         <label className="mb-1 mt-4 block text-sm font-medium text-slate-700">
           Password
         </label>
+
         <PasswordInput
           name="password"
           value={form.password}
           onChange={handleChange}
           placeholder="At least 6 characters"
         />
+
         {errors.password && (
           <p className="mt-1 text-xs text-red-500">{errors.password}</p>
         )}
@@ -147,14 +164,18 @@ export default function Register() {
         <label className="mb-1 mt-4 block text-sm font-medium text-slate-700">
           Confirm password
         </label>
+
         <PasswordInput
           name="confirmPassword"
           value={form.confirmPassword}
           onChange={handleChange}
           placeholder="Type the password again"
         />
+
         {errors.confirmPassword && (
-          <p className="mt-1 text-xs text-red-500">{errors.confirmPassword}</p>
+          <p className="mt-1 text-xs text-red-500">
+            {errors.confirmPassword}
+          </p>
         )}
 
         <button
@@ -167,7 +188,10 @@ export default function Register() {
 
         <p className="mt-4 text-center text-sm text-slate-600">
           Already have an account?{" "}
-          <Link to="/login" className="font-medium text-blue-600 hover:underline">
+          <Link
+            to="/login"
+            className="font-medium text-blue-600 hover:underline"
+          >
             Login
           </Link>
         </p>

@@ -1,9 +1,32 @@
-import api from "./axios";
+
+import { supabase } from "../utils/supabase";
 
 export const getDepartments = (adminId) =>
-  api.get("/departments", { params: { adminId } });
+  supabase
+    .from("departments")
+    .select("*")
+    .eq("admin_id", adminId)
+    .order("id", { ascending: true });
+
 export const addDepartment = (adminId, data) =>
-  api.post("/departments", { ...data, adminId });
+  supabase
+    .from("departments")
+    .insert({ ...data, admin_id: adminId })
+    .select()
+    .single();
+
 export const updateDepartment = (adminId, id, data) =>
-  api.put(`/departments/${id}`, { ...data, adminId });
-export const deleteDepartment = (id) => api.delete(`/departments/${id}`);
+  supabase
+    .from("departments")
+    .update(data)
+    .eq("id", id)
+    .eq("admin_id", adminId)
+    .select()
+    .single();
+
+export const deleteDepartment = (id, adminId) =>
+  supabase
+    .from("departments")
+    .delete()
+    .eq("id", id)
+    .eq("admin_id", adminId);
